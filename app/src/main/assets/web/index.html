@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor Node</title>
+<style>
+:root{--bg:#0e1116;--panel:#151a22;--line:#262e3a;--text:#e6eaf0;--muted:#8a96a8;--accent:#3ecf9e;--amber:#e0a458;--red:#e5646a;--field:#0b0e13}
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,Arial,sans-serif}
+.shell{max-width:1200px;margin:auto;padding:20px 16px 40px}
+.top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+h1{margin:0;font-size:22px;font-weight:600}h2{margin:0;font-size:16px;font-weight:600}
+.muted{color:var(--muted)}.small{font-size:12px}
+.mono{font-family:"Cascadia Mono",Consolas,monospace;font-size:12px}
+button,.btn,select{font:inherit;color:var(--text)}
+button,.btn{background:#1b222d;border:1px solid #333d4c;border-radius:6px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover:not(:disabled){border-color:#4a586d}button:disabled{opacity:.4;cursor:default}
+button.primary{background:#14523f;border-color:var(--accent)}button.danger{background:#512029;border-color:#a34455}
+button.sm{padding:3px 10px;font-size:12px}
+select{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--amber);margin-right:6px}
+.dot.ok{background:var(--accent)}.dot.bad{background:var(--red)}
+.err{background:#33191f;border:1px solid #7a3340;color:#ffb3bb;padding:9px 14px;border-radius:6px;margin-bottom:14px;cursor:pointer;display:none}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-bottom:16px}
+.facts div{padding:12px 16px;border-right:1px solid var(--line)}.facts div:last-child{border:0}
+.facts b{display:block;font-size:19px;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+.chip{border:1px solid var(--line);border-radius:12px;padding:2px 10px;font-size:12px;color:var(--muted)}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+canvas{width:100%;height:280px;display:block}
+.wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:12px}tr.sel{background:#1a2430}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.facts{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <h1 id="title">Sensor Node</h1>
+    <div><span class="dot" id="dot"></span><span id="link">Connecting…</span></div>
+  </div>
+  <div id="err" class="err" title="Click to dismiss"></div>
+
+  <div class="facts">
+    <div><span class="muted small">Battery</span><b id="fBat">–</b><span class="muted small" id="fBatSub">&nbsp;</span></div>
+    <div><span class="muted small">Round-trip time</span><b id="fRtt">–</b><span class="muted small">to the phone</span></div>
+    <div><span class="muted small">Total sample rate</span><b id="fRate">–</b><span class="muted small">measured in this browser</span></div>
+    <div><span class="muted small">Lost samples</span><b id="fLost">–</b><span class="muted small">sequence gaps</span></div>
+  </div>
+
+  <div class="grid2">
+    <section class="panel">
+      <div class="head"><h2>Services</h2><span class="muted small">switched on in the phone app</span></div>
+      <div class="row" id="chips" style="margin-bottom:14px"></div>
+      <div class="head"><h2>Controls</h2></div>
+      <div class="row">
+        <button id="torchOn" disabled>Flashlight on</button>
+        <button id="torchOff" disabled>Flashlight off</button>
+        <button id="vib1" disabled>Vibrate 0.3 s</button>
+        <button id="vib2" disabled>Vibrate 1 s</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="head"><h2>Location</h2><span class="muted small" id="locSub">off</span></div>
+      <div class="mono" id="loc">Enable Location in the phone app.</div>
+      <p style="margin:10px 0 0"><a id="locLink" class="muted small" target="_blank" rel="noopener" style="display:none">Open in OpenStreetMap (needs internet on this computer)</a></p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="head"><h2 id="chartTitle">Live chart</h2><span class="muted small" id="chartSub">last 10 seconds</span></div>
+    <canvas id="chart"></canvas>
+  </section>
+
+  <section class="panel">
+    <div class="head">
+      <h2 id="sensTitle">Sensors</h2>
+      <div class="row">
+        <label>Rate <select id="hz"></select></label>
+        <label>Max batching delay <select id="lat"></select></label>
+        <button id="apply" disabled>Apply</button>
+        <button id="rec" disabled>Record to CSV</button>
+      </div>
+    </div>
+    <p class="muted small" style="margin:0 0 10px">The rate is a request; Android decides the real rate (see the Rate column). Closing this page stops the sensors on the phone to save battery.</p>
+    <div class="wrap"><table>
+      <thead><tr><th>Stream</th><th>Sensor</th><th>Unit</th><th>Rate</th><th>Lost</th><th>Latency</th><th>Latest values</th><th></th></tr></thead>
+      <tbody id="body"><tr><td colspan="8" class="muted">Waiting for the phone…</td></tr></tbody>
+    </table></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DEFAULTS = ["accelerometer","gyroscope","magnetic_field"];
+const CH = ["x","y","z","w","v4","v5"], COLORS = ["#3ecf9e","#e0a458","#6aa9ff","#e06c9f","#b58cff","#9fd356"];
+const MAXP = 12000, KEEP = 10000, MAXREC = 1500000;
+
+let ws = null, retry = 1000, sensors = [], services = {}, selected = null, plotId = null, wantOpen = true;
+let baseWall = 0, rtt = null, offset = null, dirty = false;
+const store = new Map(), st = new Map(), cells = {};
+let want = null;                       // unsent checkbox edits
+let recording = false, rows = [];
+
+function showErr(m) { const e = $("#err"); e.textContent = m; e.style.display = m ? "block" : "none"; }
+$("#err").onclick = () => showErr("");
+function setLink(s) { $("#dot").className = "dot" + (s === "open" ? " ok" : s === "closed" ? " bad" : ""); $("#link").textContent = { open: "Connected", connecting: "Connecting…", closed: "Disconnected, retrying…" }[s]; }
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "msh" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function control(path, body, okMsg) {
+  try { const r = await post(path, body); showErr(r.ok ? "" : "The phone could not do that (no flashlight or vibrator?)"); } catch (e) { showErr(e.message); }
+}
+$("#torchOn").onclick = () => control("/api/torch", { on: true });
+$("#torchOff").onclick = () => control("/api/torch", { on: false });
+$("#vib1").onclick = () => control("/api/vibrate", { ms: 300 });
+$("#vib2").onclick = () => control("/api/vibrate", { ms: 1000 });
+
+// ---------- connection ----------
+async function connect() {
+  setLink("connecting");
+  try {
+    const t = (await (await fetch("/api/token")).json()).token;
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?token=" + encodeURIComponent(t));
+  } catch (e) { return retryLater(); }
+  ws.onopen = () => { retry = 1000; setLink("open"); };
+  ws.onclose = () => { setLink("closed"); retryLater(); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === "hello") onHello(m);
+    else if (m.type === "batch") onBatch(m);
+    else if (m.type === "status") onStatus(m);
+    else if (m.type === "location") onLocation(m);
+    else if (m.type === "pong") {
+      const r = Date.now() - m.t; if (r >= 0 && r < 60000) { rtt = rtt == null ? r : rtt + .2 * (r - rtt); const o = m.deviceMs - (m.t + r / 2); offset = offset == null ? o : offset + .2 * (o - offset); }
+    }
+  };
+}
+function retryLater() { if (wantOpen) { setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); } }
+setInterval(() => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "ping", t: Date.now() })); }, 2000);
+
+function onHello(m) {
+  $("#title").textContent = m.device + " · Android " + m.android;
+  document.title = m.device + " – Sensor Node";
+  baseWall = m.baseWallMs; sensors = m.sensors; services = m.services;
+  st.clear(); store.clear(); want = null;
+  applyServices(); buildTable();
+  const cur = currentIds();
+  if (cur.length) sendConfig();
+}
+function applyServices() {
+  const names = { sensors: "Sensors", location: "Location", torch: "Flashlight", vibrate: "Vibration" };
+  $("#chips").innerHTML = Object.keys(names).map(k => `<span class="chip ${services[k] ? "on" : ""}">${names[k]}: ${services[k] ? "on" : "off"}</span>`).join("");
+  $("#torchOn").disabled = $("#torchOff").disabled = !services.torch;
+  $("#vib1").disabled = $("#vib2").disabled = !services.vibrate;
+  if (!services.location) { $("#locSub").textContent = "off"; $("#loc").textContent = "Enable Location in the phone app."; $("#locLink").style.display = "none"; }
+  $("#apply").disabled = !services.sensors;
+  $("#rec").disabled = !services.sensors;
+}
+function onStatus(m) {
+  services = m.services; applyServices();
+  const b = m.battery || {};
+  $("#fBat").textContent = b.percent >= 0 ? b.percent + " %" : "–";
+  $("#fBatSub").textContent = (b.charging ? "charging, " : "") + (b.tempC != null ? b.tempC.toFixed(1) + " °C" : "");
+}
+function onLocation(m) {
+  $("#locSub").textContent = m.provider + ", " + new Date(m.t).toLocaleTimeString();
+  const f = (v, d, u) => v == null ? "–" : v.toFixed(d) + u;
+  $("#loc").innerHTML = `lat ${m.lat.toFixed(6)}<br>lon ${m.lon.toFixed(6)}<br>accuracy ${f(m.acc, 1, " m")}<br>altitude ${f(m.alt, 1, " m")}<br>speed ${f(m.speed, 1, " m/s")}<br>bearing ${f(m.bearing, 0, "°")}`;
+  const a = $("#locLink"); a.style.display = "inline"; a.href = `https://www.openstreetmap.org/?mlat=${m.lat}&mlon=${m.lon}#map=17/${m.lat}/${m.lon}`;
+}
+
+// ---------- sensors table ----------
+function currentIds() {
+  if (want) return want;
+  const ids = new Set(sensors.map(s => s.id));
+  return DEFAULTS.filter(x => ids.has(x));
+}
+function buildTable() {
+  const body = $("#body"); body.innerHTML = "";
+  for (const k of Object.keys(cells)) delete cells[k];
+  if (!sensors.length) { body.innerHTML = '<tr><td colspan="8" class="muted">No sensors available. Switch “Sensors” on in the phone app.</td></tr>'; $("#sensTitle").textContent = "Sensors"; return; }
+  $("#sensTitle").textContent = `Sensors (${sensors.length} on this phone)`;
+  const cur = new Set(currentIds());
+  if (!plotId || !sensors.some(s => s.id === plotId)) plotId = [...cur][0] || null;
+  for (const s of sensors) {
+    const tr = document.createElement("tr"); tr.dataset.id = s.id;
+    tr.innerHTML = `<td><input type="checkbox" ${s.streamable ? "" : "disabled"} ${cur.has(s.id) ? "checked" : ""} aria-label="Stream ${esc(s.id)}"></td>
+      <td title="${esc(s.vendor)} / ${esc(s.typeName)}"><b>${esc(s.id)}</b><br><span class="muted small">${esc(s.name)}${s.streamable ? "" : " (one-shot or trigger sensor, not supported yet)"}</span></td>
+      <td>${esc(s.unit || "–")}</td><td class="rate">–</td><td class="lost">–</td><td class="lat">–</td><td class="mono val">–</td><td><button class="sm plot" disabled>Plot</button></td>`;
+    tr.querySelector("input").onchange = () => { want = [...body.querySelectorAll("tr")].filter(r => r.querySelector("input").checked).map(r => r.dataset.id); $("#apply").className = "primary"; };
+    tr.querySelector(".plot").onclick = () => { plotId = s.id; markSel(); dirty = true; };
+    body.appendChild(tr);
+    cells[s.id] = { row: tr, rate: tr.querySelector(".rate"), lost: tr.querySelector(".lost"), lat: tr.querySelector(".lat"), val: tr.querySelector(".val"), plot: tr.querySelector(".plot") };
+  }
+  markSel(); dirty = true;
+}
+function markSel() { for (const [id, c] of Object.entries(cells)) c.row.className = id === plotId ? "sel" : ""; }
+for (const r of [5, 10, 25, 50, 100, 200]) $("#hz").add(new Option(r + " Hz", r));
+$("#hz").value = 50;
+for (const l of [0, 20, 50, 100, 250]) $("#lat").add(new Option(l + " ms", l));
+$("#lat").value = 50;
+function sendConfig() {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ type: "configure", sensors: currentIds(), periodUs: Math.round(1e6 / +$("#hz").value), maxLatencyUs: +$("#lat").value * 1000 }));
+}
+$("#apply").onclick = () => { sendConfig(); $("#apply").className = ""; };
+
+// ---------- data ----------
+function onBatch(m) {
+  const id = m.sensorId, now = Date.now(), n = m.samples.length;
+  let s = st.get(id); if (!s) { s = { next: null, count: 0, win: 0, lost: 0, rate: 0, lat: null }; st.set(id, s); }
+  if (s.next !== null && m.seq > s.next) s.lost += m.seq - s.next;
+  s.next = m.seq + n; s.count += n; s.win += n;
+  if (offset != null) { const l = now - (m.sentAtMs - offset); s.lat = s.lat == null ? l : s.lat + .2 * (l - s.lat); }
+  let a = store.get(id); if (!a) { a = []; store.set(id, a); }
+  for (let i = 0; i < n; i++) {
+    const row = m.samples[i];
+    a.push({ t: m.baseWallMs + row[0] / 1e6, v: row.slice(1) });
+    if (recording && rows.length < MAXREC) rows.push(id + "," + (m.seq + i) + "," + row[0] + "," + (m.baseWallMs + row[0] / 1e6) + "," + row.slice(1, 7).join(","));
+  }
+  if (a.length > MAXP) a.splice(0, a.length - KEEP);
+  dirty = true;
+}
+setInterval(() => {
+  let rate = 0, lost = 0;
+  for (const [id, s] of st) { s.rate = s.win; s.win = 0; rate += s.rate; lost += s.lost; const c = cells[id]; if (c) { c.rate.textContent = s.rate.toFixed(0) + " Hz"; c.lost.textContent = s.lost; c.lat.textContent = s.lat != null ? Math.round(s.lat) + " ms" : "–"; } }
+  $("#fRate").textContent = st.size ? rate + " Hz" : "–";
+  $("#fLost").textContent = st.size ? lost : "–";
+  $("#fRtt").textContent = rtt != null ? Math.round(rtt) + " ms" : "–";
+}, 1000);
+
+$("#rec").onclick = () => {
+  if (!recording) { rows = []; recording = true; $("#rec").textContent = "Stop and download CSV"; $("#rec").className = "danger"; return; }
+  recording = false; $("#rec").textContent = "Record to CSV"; $("#rec").className = "";
+  const blob = new Blob(["sensor_id,seq,t_ns,wall_ms,v0,v1,v2,v3,v4,v5\n" + rows.join("\n") + "\n"], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "sensor-node-" + new Date().toISOString().replace(/[:.]/g, "-") + ".csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (rows.length >= MAXREC) showErr("Recording reached the 1.5 million row limit and stopped adding data.");
+  rows = [];
+};
+
+// ---------- chart + live values ----------
+function draw() {
+  const c = $("#chart"), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); g.font = "11px Segoe UI, Arial, sans-serif";
+  for (const [id, cell] of Object.entries(cells)) {
+    const a = store.get(id), last = a && a[a.length - 1];
+    cell.plot.disabled = !last;
+    cell.val.textContent = last ? last.v.slice(0, 6).map((v, i) => CH[i] + "=" + v.toFixed(3)).join("  ") : "–";
+  }
+  const info = sensors.find(s => s.id === plotId);
+  $("#chartTitle").textContent = info ? "Live chart: " + (info.name || info.id) : "Live chart";
+  $("#chartSub").textContent = info ? `${plotId}, ${info.unit || "no unit"}, last 10 seconds` : "last 10 seconds";
+  const pts = plotId ? store.get(plotId) : null;
+  const L = 56, R = 10, T = 22, B = 22, pw = w - L - R, ph = h - T - B, win = 10000;
+  g.fillStyle = "#8a96a8";
+  if (!pts || pts.length < 2) { g.fillText("Waiting for data. Tick a sensor and press Apply.", L, T + 20); return; }
+  const tEnd = pts[pts.length - 1].t, t0 = tEnd - win;
+  let i0 = pts.length - 1; while (i0 > 0 && pts[i0 - 1].t >= t0) i0--;
+  const nch = Math.min(pts[pts.length - 1].v.length, 6), step = Math.max(1, Math.floor((pts.length - i0) / (pw * 2)));
+  let mn = Infinity, mx = -Infinity;
+  for (let i = i0; i < pts.length; i++) for (let k = 0; k < nch; k++) { const v = pts[i].v[k]; if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (!isFinite(mn)) return; if (mn === mx) { mn -= 1; mx += 1; }
+  const pad = (mx - mn) * .06; mn -= pad; mx += pad;
+  const X = t => L + (t - t0) / win * pw, Y = v => T + (1 - (v - mn) / (mx - mn)) * ph;
+  g.strokeStyle = "#262e3a"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = mn + (mx - mn) * i / 4, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillStyle = "#8a96a8"; g.fillText(v.toFixed(2), 4, y + 4); }
+  g.fillStyle = "#8a96a8"; g.fillText("−10 s", L, h - 6); g.fillText("now", L + pw - 22, h - 6); g.fillText(info ? info.unit : "", 4, 12);
+  for (let k = 0; k < nch; k++) {
+    g.strokeStyle = COLORS[k]; g.lineWidth = 1.4; g.beginPath();
+    for (let i = i0, f = true; i < pts.length; i += step) { const x = X(pts[i].t), y = Y(pts[i].v[k]); if (f) { g.moveTo(x, y); f = false; } else g.lineTo(x, y); }
+    g.stroke(); g.fillStyle = COLORS[k]; g.fillText(CH[k], L + 60 + k * 34, 12);
+  }
+}
+setInterval(() => { if (dirty) { dirty = false; draw(); } }, 100);
+window.addEventListener("resize", () => { dirty = true; });
+
+setLink("connecting"); draw(); connect();
+</script>
+</body>
+</html>
